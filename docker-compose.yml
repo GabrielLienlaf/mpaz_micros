@@ -1,0 +1,238 @@
+
+
+services:
+  # ==================== BASES DE DATOS POSTGRESQL ====================
+  postgres_usuario:
+    image: postgres:18-alpine
+    container_name: postgres_usuario
+    restart: always
+    environment:
+      POSTGRES_DB: usuario_db
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_usuario_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d usuario_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - mpaz-net
+
+  postgres_solicitud:
+    image: postgres:18-alpine
+    container_name: postgres_solicitud
+    restart: always
+    environment:
+      POSTGRES_DB: solicitud_db
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    ports:
+      - "5435:5432"
+    volumes:
+      - postgres_solicitud_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d solicitud_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - mpaz-net
+
+  postgres_equipo:
+    image: postgres:18-alpine
+    container_name: postgres_equipo
+    restart: always
+    environment:
+      POSTGRES_DB: equipo_db
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    ports:
+      - "5436:5432"
+    volumes:
+      - postgres_equipo_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d equipo_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - mpaz-net
+
+  postgres_detalle:
+    image: postgres:18-alpine
+    container_name: postgres_detalle
+    restart: always
+    environment:
+      POSTGRES_DB: detalle_db
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    ports:
+      - "5437:5432"
+    volumes:
+      - postgres_detalle_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d detalle_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - mpaz-net
+
+  postgres_categoriaE:
+    image: postgres:18-alpine
+    container_name: postgres_categoriaE
+    restart: always
+    environment:
+      POSTGRES_DB: categoriaE_db
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    ports:
+      - "5438:5432"
+    volumes:
+      - postgres_categoriaE_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d categoriaE_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - mpaz-net
+
+  # ==================== MICROSERVICIOS SPRING BOOT =====================:
+
+  usuario-service:
+    build: ./usuario
+    container_name: usuario-service
+    restart: always
+    depends_on:
+      postgres_usuario:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: 8080
+      DB_HOST: postgres_usuario
+      DB_PORT: 5432
+      DB_NAME: usuario_db
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DDL_AUTO: update
+      SHOW_SQL: "false"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m"
+    networks:
+      - mpaz-net
+
+  categoria-service:
+    build: ./categoriaE
+    container_name: categoria-service
+    restart: always
+    depends_on:
+      postgres_categoriaE:
+        condition: service_healthy
+    ports:
+      - "8084:8084"
+    environment:
+      PORT: 8084
+      DB_HOST: postgres_categoriaE
+      DB_PORT: 5432
+      DB_NAME: categoriaE_db
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DDL_AUTO: update
+      SHOW_SQL: "false"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m"
+    networks:
+      - mpaz-net
+
+  solicitud-service:
+    build: ./solicitudTicket
+    container_name: solicitud-service
+    restart: always
+    depends_on:
+      postgres_solicitud:
+        condition: service_healthy
+      usuario-service:
+        condition: service_started
+    ports:
+      - "8081:8081"
+    environment:
+      PORT: 8081
+      DB_HOST: postgres_solicitud
+      DB_PORT: 5432
+      DB_NAME: solicitud_db
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      USUARIO_SERVICE_URL: http://usuario-service:8080
+      DDL_AUTO: update
+      SHOW_SQL: "false"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m"
+    networks:
+      - mpaz-net
+
+  equipo-service:
+    build: ./equipo
+    container_name: equipo-service
+    restart: always
+    depends_on:
+      postgres_equipo:
+        condition: service_healthy
+      categoria-service:
+        condition: service_started
+    ports:
+      - "8082:8082"
+    environment:
+      PORT: 8082
+      DB_HOST: postgres_equipo
+      DB_PORT: 5432
+      DB_NAME: equipo_db
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      CATEGORIA_SERVICE_URL: http://categoria-service:8084
+      DDL_AUTO: update
+      SHOW_SQL: "false"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m"
+    networks:
+      - mpaz-net
+
+  detalle-service:
+    build: ./detalleSolicitud
+    container_name: detalle-service
+    restart: always
+    depends_on:
+      postgres_detalle:
+        condition: service_healthy
+      equipo-service:
+        condition: service_started
+      solicitud-service:
+        condition: service_started
+    ports:
+      - "8083:8083"
+    environment:
+      PORT: 8083
+      DB_HOST: postgres_detalle
+      DB_PORT: 5432
+      DB_NAME: detalle_db
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      EQUIPO_SERVICE_URL: http://equipo-service:8082
+      SOLICITUD_SERVICE_URL: http://solicitud-service:8081
+      DDL_AUTO: update
+      SHOW_SQL: "false"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m"
+    networks:
+      - mpaz-net
+
+networks:
+  mpaz-net:
+    driver: bridge
+
+volumes:
+  postgres_usuario_data:
+  postgres_solicitud_data:
+  postgres_equipo_data:
+  postgres_detalle_data:
+  postgres_categoriaE_data:
